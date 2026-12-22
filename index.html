@@ -1,0 +1,688 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>Племя долбоёбов</title>
+<style>
+  :root{
+    --bg:#0d0f12; --card:#16191f; --card2:#1d2129; --line:#2a2f3a;
+    --txt:#eef0f3; --mut:#9aa2b0; --acc:#e5a93c; --acc2:#4ea8de;
+    --ok:#48c78e; --bad:#f16d6d; --r:12px;
+  }
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+  html,body{margin:0;padding:0;background:var(--bg);color:var(--txt);font:15px/1.4 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;overflow-x:hidden}
+  button,input{font:inherit;color:inherit}
+  button{background:var(--card2);border:1px solid var(--line);border-radius:10px;padding:9px 12px;cursor:pointer;touch-action:manipulation}
+  button:active{transform:scale(.98)}
+  button:disabled{opacity:.38;cursor:not-allowed;transform:none}
+  input[type=number]{background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:6px 8px;width:68px;text-align:center}
+
+  /* Шторка инвентаря сверху */
+  #inv-wrap{position:sticky;top:0;z-index:50;background:rgba(13,15,18,.95);backdrop-filter:blur(8px);border-bottom:1px solid var(--line)}
+  #inv-bar{display:flex;align-items:center;gap:8px;padding:10px 12px;cursor:pointer;user-select:none}
+  #inv-title{font-weight:700;font-size:15px;white-space:nowrap}
+  #inv-summary{flex:1;color:var(--mut);font-size:12.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  #inv-toggle{font-size:12px;color:var(--acc);padding:4px 8px;border:1px solid var(--line);border-radius:8px;background:var(--card)}
+  #inv-drawer{display:none;padding:0 12px 12px;max-height:52vh;overflow:auto;border-top:1px dashed var(--line)}
+  #inv-wrap.open #inv-drawer{display:block}
+  .inv-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(132px,1fr));gap:7px;margin-top:10px}
+  .inv-item{background:var(--card);border:1px solid var(--line);border-radius:9px;padding:7px 9px;display:flex;justify-content:space-between;align-items:center;gap:6px;font-size:13px}
+  .inv-item .n{color:var(--mut);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .inv-item .v{font-weight:700;font-variant-numeric:tabular-nums}
+  .inv-sec{margin-top:10px;font-size:11.5px;text-transform:uppercase;letter-spacing:.06em;color:var(--mut)}
+  .inv-item.locked{opacity:.55;border-style:dashed}
+
+  /* Основной контейнер */
+  #app{max-width:780px;margin:0 auto;padding:12px 12px 84px}
+  .hdr{display:flex;justify-content:space-between;align-items:baseline;gap:8px;margin-bottom:10px}
+  .hdr h1{margin:0;font-size:19px}
+  .hdr .sub{font-size:12.5px;color:var(--mut)}
+
+  /* Навигация */
+  .tabs{display:flex;gap:6px;overflow-x:auto;padding-bottom:4px;margin-bottom:10px}
+  .tab{flex:1;min-width:86px;text-align:center;font-weight:600;font-size:13.5px;background:var(--card)}
+  .tab.active{background:var(--acc);color:#111;border-color:var(--acc)}
+
+  .subtabs{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px}
+  .subtab{font-size:13px;padding:6px 11px;background:var(--card)}
+  .subtab.active{background:var(--acc2);color:#0b1117;border-color:var(--acc2);font-weight:700}
+
+  .card{background:var(--card);border:1px solid var(--line);border-radius:var(--r);padding:12px;margin-bottom:10px}
+  .row{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+  .row+.row{margin-top:8px;padding-top:8px;border-top:1px solid rgba(255,255,255,.05)}
+  .title{font-weight:700}
+  .mut{color:var(--mut);font-size:12.5px}
+  .ok{color:var(--ok)}
+  .bad{color:var(--bad)}
+  .pill{display:inline-block;padding:2px 7px;border-radius:999px;font-size:11.5px;background:var(--card2);border:1px solid var(--line);color:var(--mut)}
+
+  .ctrl{display:flex;align-items:center;gap:5px;flex-wrap:wrap}
+  .ctrl .cnt{min-width:28px;text-align:center;font-weight:700;font-variant-numeric:tabular-nums}
+  .btn-sm{padding:6px 9px;font-size:12.5px}
+  .btn-acc{background:var(--acc);color:#111;border-color:var(--acc);font-weight:700}
+  .btn-bad{border-color:rgba(241,109,109,.45);color:var(--bad)}
+
+  .batch{display:flex;align-items:center;gap:5px;flex-wrap:wrap;margin-top:6px}
+  .batch input{width:64px;padding:5px 6px;font-size:12.5px}
+
+  .log{font-size:12.5px;max-height:170px;overflow:auto}
+  .log div{padding:3px 0;border-bottom:1px dashed rgba(255,255,255,.06)}
+  .log div:last-child{border-bottom:none}
+  .log .t{color:var(--mut);margin-right:6px;font-variant-numeric:tabular-nums}
+
+  .planets{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:8px}
+  .planet{background:var(--card2);border:1px solid var(--line);border-radius:10px;padding:10px}
+</style>
+</head>
+<body>
+
+<div id="inv-wrap">
+  <div id="inv-bar" onclick="toggleInv()">
+    <span id="inv-title">🎒 Инвентарь</span>
+    <span id="inv-summary">Загрузка...</span>
+    <span id="inv-toggle">Открыть ▾</span>
+  </div>
+  <div id="inv-drawer">
+    <div id="inv-content"></div>
+  </div>
+</div>
+
+<div id="app">
+  <div class="hdr">
+    <h1>Племя долбоёбов</h1>
+    <div class="sub" id="pop-line">Людей: 0 / 0 · Свободно: 0 · ⚡ 0</div>
+  </div>
+
+  <div class="tabs" id="tabs"></div>
+  <div id="view"></div>
+
+  <div class="card">
+    <div class="row" style="border:none;margin:0;padding:0">
+      <span class="title" style="font-size:13.5px">Журнал</span>
+      <button class="btn-sm" onclick="clearLog()">Очистить</button>
+    </div>
+    <div class="log" id="log"></div>
+  </div>
+</div>
+
+<script>
+const SAVE_KEY = 'tribe';
+
+const NAMES = {
+  wood:'Дерево', stone:'Камень', flint:'Кремень', clay:'Глина', coal:'Уголь',
+  copper:'Медь', tin:'Олово', bronze:'Бронза', iron:'Железо',
+  ingot:'Медный слиток', tinbar:'Оловянный слиток', brick:'Кирпич', bar:'Железный слиток',
+  food:'Еда',
+  // Эндогейм / космос (недоступны в текущем древе)
+  silicon:'Кремний', wafer:'Кремниевая пластина', glass:'Жаропрочное стекло',
+  titanium:'Титан', alloy:'Титановый сплав', supercond:'Сверхпроводник',
+  gravcoil:'Гравикатушка', neutr:'Нейтроний', darkmat:'Тёмная материя',
+  photocell:'Фотоэлемент', shield:'Тепловой экран', core:'Сингулярное ядро'
+};
+
+const ENDGAME_RES = Object.keys(NAMES).slice(14);
+
+const JOBS = [
+  {id:'gather', name:'Собиратель', desc:'Дерево, камень, кремень, еда', need:null},
+  {id:'mine',   name:'Шахтёр',     desc:'Камень, уголь, медь, олово (нужна шахта)', need:'mine'},
+  {id:'clay',   name:'Копатель глины', desc:'Глина и немного камня', need:null},
+  {id:'hunt',   name:'Охотник',    desc:'Еда и шкуры/кость (в еду)', need:null},
+  {id:'ironmin',name:'Рудокоп железа', desc:'Железная руда/слитки (нужна шахта)', need:'mine'}
+];
+
+const BUILD = {
+  hut:    {name:'Шалаш',    desc:'+3 лимит людей (макс. 6 на территорию)', cost:{wood:15,stone:5}},
+  mine:   {name:'Шахта',    desc:'Открывает добычу руд и разведку глубже', cost:{wood:40,stone:30}},
+  kiln:   {name:'Печь',     desc:'Открывает вкладку Печь (слитки, кирпичи)', cost:{stone:35,clay:20}},
+  anvil:  {name:'Наковальня',desc:'Открывает вкладку Наковальня (бронза, железо)', cost:{wood:25,stone:25,bronze:1}, unlock:()=>hasBronze()},
+  bell:   {name:'Колокол',  desc:'+15% к шансу разведки территорий', cost:{bronze:5,wood:30}, need:'anvil'},
+  statue: {name:'Статуя долбоёба', desc:'Престиж племени', cost:{bar:20,brick:40}, need:'anvil'}
+};
+
+const CRAFT = {
+  // Руки
+  torch:  {tab:'hand', name:'Факел', desc:'+15% к добыче в шахте', cost:{wood:5,coal:2}, once:'torch'},
+  pick:   {tab:'hand', name:'Каменная кирка', desc:'Ускоряет добычу камня/руды', cost:{wood:10,stone:12}, once:'pick'},
+  // Печь
+  ingot:  {tab:'furnace', name:'Медный слиток', desc:'Плавка меди', cost:{copper:3,coal:1}, out:'ingot', outN:1, need:'kiln'},
+  tinbar: {tab:'furnace', name:'Оловянный слиток', desc:'Плавка олова', cost:{tin:3,coal:1}, out:'tinbar', outN:1, need:'kiln'},
+  brick:  {tab:'furnace', name:'Кирпич', desc:'Обжиг глины', cost:{clay:3,coal:1}, out:'brick', outN:1, need:'kiln'},
+  // Наковальня
+  bronze: {tab:'anvil', name:'Бронза', desc:'Сплав меди и олова', cost:{ingot:2,tinbar:1,coal:1}, out:'bronze', outN:1, unlock:()=>hasBronze()},
+  bar:    {tab:'anvil', name:'Железный слиток', desc:'Ковка железа', cost:{iron:3,coal:2}, out:'bar', outN:1, unlock:()=>hasBronze()}
+};
+
+const PLANETS = [
+  {name:'Меркурий', info:'Ближайший к звезде мир. Источник редких металлов.'},
+  {name:'Венера', info:'Плотная атмосфера и парниковый ад.'},
+  {name:'Земля', info:'Родной мир племени.'},
+  {name:'Марс', info:'Красная пыль, базы и реголит.'},
+  {name:'Юпитер', info:'Газовый гигант и гравитационные рогатки.'},
+  {name:'Сатурн', info:'Кольца льда и добыча дейтерия.'},
+  {name:'Уран', info:'Ледяной гигант.'},
+  {name:'Нептун', info:'Дальний рубеж системы.'}
+];
+
+function defaultState(){
+  const res = {};
+  Object.keys(NAMES).forEach(k => res[k] = 0);
+  res.wood = 30; res.stone = 15; res.food = 40; res.coal = 10; res.copper = 6; res.tin = 4; res.clay = 15; res.iron = 6;
+  const jobs = {};
+  JOBS.forEach(j => jobs[j.id] = 0);
+  return {
+    born: 3,
+    jobs,
+    res,
+    b: {hut:1, mine:0, kiln:0, anvil:0, bell:0, statue:0},
+    has: {torch:false, pick:false, bronze:false, dyson:false},
+    territories: 1,
+    slots: 0,
+    slotTimer: 0,
+    energy: 0,
+    tab: 'work',
+    craftTab: 'hand',
+    spaceTab: 'solar',
+    solarTab: 'sun',
+    batchN: {},
+    log: [{t:nowTime(), m:'Племя основано. Сохранение в localStorage["tribe"].'}]
+  };
+}
+
+function nowTime(){
+  const d = new Date();
+  return d.toTimeString().slice(0,8);
+}
+
+let S = loadState();
+
+function loadState(){
+  const def = defaultState();
+  try{
+    const raw = localStorage.getItem(SAVE_KEY);
+    if(!raw) return def;
+    const p = JSON.parse(raw);
+    if(!p || typeof p !== 'object') return def;
+    const s = Object.assign(def, p);
+    s.res = Object.assign(def.res, p.res || {});
+    s.jobs = Object.assign(def.jobs, p.jobs || {});
+    s.b = Object.assign(def.b, p.b || {});
+    s.has = Object.assign(def.has, p.has || {});
+    s.batchN = Object.assign({}, p.batchN || {});
+    s.log = Array.isArray(p.log) ? p.log.slice(-60) : def.log;
+    s.born = Math.max(1, Number(s.born) || 1);
+    s.slots = Math.max(0, Number(s.slots) || 0);
+    s.energy = Math.max(0, Number(s.energy) || 0);
+    const huts = Number(s.b.hut) || 0;
+    s.territories = Math.max(1, Number(s.territories) || 1, Math.ceil(Math.max(1, huts) / 6));
+    if((s.res.bronze || 0) >= 1 || (s.b.anvil || 0) >= 1) s.has.bronze = true;
+    return s;
+  }catch(e){
+    return def;
+  }
+}
+
+function save(){
+  try{ localStorage.setItem(SAVE_KEY, JSON.stringify(S)); }catch(e){}
+}
+
+function addLog(m){
+  S.log.unshift({t:nowTime(), m});
+  if(S.log.length > 60) S.log.length = 60;
+}
+
+function clearLog(){
+  S.log = [];
+  save();
+  renderLog();
+}
+
+function hasBronze(){
+  return (S.res.bronze || 0) >= 1 || !!S.has.bronze || (S.b.anvil || 0) >= 1;
+}
+
+function popCap(){
+  return 3 + (S.b.hut || 0) * 3;
+}
+
+function hutCap(){
+  return (S.territories || 1) * 6;
+}
+
+function assignedCount(){
+  return JOBS.reduce((sum,j) => sum + (S.jobs[j.id] || 0), 0);
+}
+
+function clampJobs(){
+  let total = assignedCount();
+  if(total <= S.born) return;
+  for(let i = JOBS.length - 1; i >= 0 && total > S.born; i--){
+    const id = JOBS[i].id;
+    const take = Math.min(S.jobs[id] || 0, total - S.born);
+    S.jobs[id] -= take;
+    total -= take;
+  }
+}
+
+function slotCost(slotIndex){
+  const step = Math.max(0, slotIndex);
+  return {food: 30 + step * 25, wood: 10 + step * 10};
+}
+
+function canPay(cost){
+  if(!cost) return true;
+  for(const [k,v] of Object.entries(cost)){
+    if((S.res[k] || 0) < v) return false;
+  }
+  return true;
+}
+
+function pay(cost, mult=1){
+  for(const [k,v] of Object.entries(cost)){
+    S.res[k] = Math.max(0, (S.res[k] || 0) - v * mult);
+  }
+}
+
+function fmtCost(cost){
+  return Object.entries(cost || {}).map(([k,v]) => `${NAMES[k]||k}: ${v}`).join(', ');
+}
+
+function toggleInv(){
+  document.getElementById('inv-wrap').classList.toggle('open');
+  const open = document.getElementById('inv-wrap').classList.contains('open');
+  document.getElementById('inv-toggle').textContent = open ? 'Скрыть ▴' : 'Открыть ▾';
+}
+
+function setJob(id, delta){
+  const job = JOBS.find(j=>j.id===id);
+  if(!job) return;
+  if(job.need && !(S.b[job.need] > 0)) return;
+  const cur = S.jobs[id] || 0;
+  const free = Math.max(0, S.born - assignedCount());
+  let next = cur;
+  if(delta === Infinity) next = cur + free;
+  else if(delta === -Infinity) next = 0;
+  else next = cur + delta;
+  next = Math.max(0, Math.min(cur + free, next));
+  S.jobs[id] = next;
+  save();
+  render();
+}
+
+function removeAllWorkers(){
+  JOBS.forEach(j => S.jobs[j.id] = 0);
+  addLog('Все рабочие сняты с должностей.');
+  save();
+  render();
+}
+
+function buySlot(){
+  if(S.born >= popCap()) return;
+  const cost = slotCost(S.slots);
+  if(!canPay(cost)) return;
+  pay(cost);
+  S.slots += 1;
+  S.born += 1;
+  addLog('Новый человек появился в племени.');
+  save();
+  render();
+}
+
+function buildItem(id){
+  const b = BUILD[id];
+  if(!b) return;
+  if(b.need && !(S.b[b.need] > 0)) return;
+  if(id === 'hut' && (S.b.hut || 0) >= hutCap()){
+    addLog('Достигнут лимит шалашей на текущих территориях.');
+    return;
+  }
+  if(!canPay(b.cost)) return;
+  pay(b.cost);
+  S.b[id] = (S.b[id] || 0) + 1;
+  if(id === 'anvil') S.has.bronze = true;
+  addLog(`Построено: ${b.name}.`);
+  save();
+  render();
+}
+
+function maxCraftable(cost){
+  let m = Infinity;
+  for(const [k,v] of Object.entries(cost || {})){
+    if(v <= 0) continue;
+    m = Math.min(m, Math.floor((S.res[k] || 0) / v));
+  }
+  return Number.isFinite(m) ? Math.max(0, m) : 0;
+}
+
+function craftItem(id, count=1){
+  const c = CRAFT[id];
+  if(!c) return;
+  if(c.need && !(S.b[c.need] > 0)) return;
+  if(c.unlock && !c.unlock()) return;
+  if(c.once && S.has[c.once]) return;
+
+  const n = c.once ? 1 : Math.max(0, Math.min(Math.floor(count || 0), maxCraftable(c.cost)));
+  if(n <= 0) return;
+
+  pay(c.cost, n);
+  if(c.once) S.has[c.once] = true;
+  if(c.out){
+    const gain = (c.outN || 1) * n;
+    S.res[c.out] = (S.res[c.out] || 0) + gain;
+    if(c.out === 'bronze' && gain > 0) S.has.bronze = true;
+    addLog(`Изготовлено: ${NAMES[c.out] || c.name} ×${gain}.`);
+  }else{
+    addLog(`Создано: ${c.name}.`);
+  }
+  save();
+  render();
+}
+
+function scoutTerritory(){
+  const cost = {food: 25, wood: 20};
+  if(!canPay(cost)) return;
+  pay(cost);
+  const base = 0.65;
+  const bellBonus = (S.b.bell || 0) > 0 ? 0.15 : 0;
+  const decay = Math.pow(0.75, Math.max(0, (S.territories || 1) - 1));
+  const chance = Math.min(0.95, Math.max(0.02, base * decay + bellBonus));
+  if(Math.random() < chance){
+    S.territories += 1;
+    addLog(`Найдена новая территория! Всего: ${S.territories} (лимит шалашей: ${hutCap()}).`);
+  }else{
+    addLog(`Разведка не дала результатов (шанс был ${Math.round(chance*100)}%).`);
+  }
+  save();
+  render();
+}
+
+function buildDyson(){
+  const req = {
+    silicon: 999999, wafer: 999999, glass: 999999, titanium: 999999,
+    alloy: 999999, supercond: 999999, gravcoil: 999999, neutr: 999999,
+    darkmat: 999999, photocell: 999999, shield: 999999, core: 999999
+  };
+  if(!canPay(req)){
+    addLog('Не хватает мегаструктурных материалов для Сферы Дайсона.');
+    return;
+  }
+  pay(req);
+  S.has.dyson = true;
+  addLog('Сфера Дайсона собрана вокруг Солнца!');
+  save();
+  render();
+}
+
+function tick(){
+  clampJobs();
+  const mineMult = 1 + ((S.b.mine || 0) > 0 ? 0.25 : 0) + (S.has.torch ? 0.15 : 0) + (S.has.pick ? 0.2 : 0);
+  const g = S.jobs.gather || 0;
+  const m = S.jobs.mine || 0;
+  const cl = S.jobs.clay || 0;
+  const h = S.jobs.hunt || 0;
+  const im = S.jobs.ironmin || 0;
+
+  if(g){ S.res.wood += g * 1.2; S.res.stone += g * 0.6; S.res.flint += g * 0.25; S.res.food += g * 0.5; }
+  if(m && S.b.mine){ S.res.stone += m * 0.8 * mineMult; S.res.coal += m * 0.7 * mineMult; S.res.copper += m * 0.5 * mineMult; S.res.tin += m * 0.35 * mineMult; }
+  if(cl){ S.res.clay += cl * 1.1; S.res.stone += cl * 0.2; }
+  if(h){ S.res.food += h * 1.6; }
+  if(im && S.b.mine){ S.res.iron += im * 0.45 * mineMult; S.res.coal += im * 0.3; }
+
+  // Потребление еды
+  const eat = S.born * 0.15;
+  if(S.res.food >= eat){
+    S.res.food -= eat;
+  }else{
+    S.res.food = 0;
+  }
+
+  // Энергия Сферы Дайсона
+  if(S.has.dyson){
+    S.energy += 1;
+    S.res.coal += 1e6;
+    S.res.iron += 1e6;
+  }
+
+  save();
+  renderTop();
+  if(S.tab === 'space') render();
+}
+
+function fmtNum(n){
+  if(n >= 1e9) return (n/1e9).toFixed(2)+'B';
+  if(n >= 1e6) return (n/1e6).toFixed(2)+'M';
+  if(n >= 1e3) return (n/1e3).toFixed(1)+'K';
+  return Number.isInteger(n) ? String(n) : n.toFixed(1);
+}
+
+function renderTop(){
+  const free = Math.max(0, S.born - assignedCount());
+  document.getElementById('pop-line').textContent =
+    `Людей: ${S.born} / ${popCap()} · Свободно: ${free} · ⚡ ${fmtNum(S.energy)}`;
+
+  const topRes = ['wood','stone','food','coal','bronze','bar']
+    .map(k => `${NAMES[k]}: ${fmtNum(S.res[k]||0)}`).join(' · ');
+  document.getElementById('inv-summary').textContent = topRes;
+
+  const baseHtml = Object.keys(NAMES).filter(k => !ENDGAME_RES.includes(k)).map(k =>
+    `<div class="inv-item"><span class="n">${NAMES[k]}</span><span class="v">${fmtNum(S.res[k]||0)}</span></div>`
+  ).join('');
+
+  const endHtml = ENDGAME_RES.map(k =>
+    `<div class="inv-item locked"><span class="n">${NAMES[k]}</span><span class="v">${fmtNum(S.res[k]||0)}</span></div>`
+  ).join('');
+
+  document.getElementById('inv-content').innerHTML =
+    `<div class="inv-grid">${baseHtml}</div>` +
+    `<div class="inv-sec">Материалы мегаструктур</div>` +
+    `<div class="inv-grid">${endHtml}</div>`;
+}
+
+function renderTabs(){
+  const tabs = [
+    {id:'work', name:'Работа'},
+    {id:'build', name:'Стройки'},
+    {id:'craft', name:'Крафт'},
+    {id:'area', name:'Местность'},
+    {id:'space', name:'Космос'}
+  ];
+  document.getElementById('tabs').innerHTML = tabs.map(t =>
+    `<button class="tab ${S.tab===t.id?'active':''}" onclick="switchTab('${t.id}')">${t.name}</button>`
+  ).join('');
+}
+
+function switchTab(id){
+  S.tab = id;
+  save();
+  render();
+}
+
+function renderWork(){
+  const free = Math.max(0, S.born - assignedCount());
+  const sc = slotCost(S.slots);
+  const full = S.born >= popCap();
+
+  let html = `<div class="card">
+    <div class="row" style="border:none;margin:0;padding:0">
+      <div>
+        <div class="title">Население и размножение</div>
+        <div class="mut">Слотов куплено: ${S.slots} · Лимит шалашей: ${S.b.hut||0} / ${hutCap()}</div>
+      </div>
+      <div class="ctrl">
+        <button class="btn-sm btn-bad" onclick="removeAllWorkers()">Снять всех с работы</button>
+        <button class="btn-sm btn-acc" onclick="buySlot()" ${full || !canPay(sc) ? 'disabled' : ''}>
+          ${full ? 'Нет мест' : '+1 человек ('+fmtCost(sc)+')'}
+        </button>
+      </div>
+    </div>
+  </div>`;
+
+  html += `<div class="card">`;
+  JOBS.forEach(j => {
+    const locked = j.need && !(S.b[j.need] > 0);
+    const cur = S.jobs[j.id] || 0;
+    html += `<div class="row">
+      <div>
+        <div class="title">${j.name} ${locked ? '<span class="pill">нужна шахта</span>' : ''}</div>
+        <div class="mut">${j.desc}</div>
+      </div>
+      <div class="ctrl">
+        <button class="btn-sm" onclick="setJob('${j.id}',-Infinity)" ${locked||cur<=0?'disabled':''}>−все</button>
+        <button class="btn-sm" onclick="setJob('${j.id}',-1)" ${locked||cur<=0?'disabled':''}>−</button>
+        <span class="cnt">${cur}</span>
+        <button class="btn-sm" onclick="setJob('${j.id}',1)" ${locked||free<=0?'disabled':''}>+</button>
+        <button class="btn-sm" onclick="setJob('${j.id}',Infinity)" ${locked||free<=0?'disabled':''}>+все</button>
+      </div>
+    </div>`;
+  });
+  html += `</div>`;
+  return html;
+}
+
+function renderBuild(){
+  let html = `<div class="card">`;
+  Object.entries(BUILD).forEach(([id, b]) => {
+    const needOk = !b.need || (S.b[b.need] > 0);
+    const unlockOk = !b.unlock || b.unlock();
+    const hutFull = id === 'hut' && (S.b.hut || 0) >= hutCap();
+    const ok = needOk && unlockOk && !hutFull && canPay(b.cost);
+    const count = S.b[id] || 0;
+    html += `<div class="row">
+      <div>
+        <div class="title">${b.name} <span class="pill">${count}${id==='hut'?' / '+hutCap():''}</span></div>
+        <div class="mut">${b.desc} · ${fmtCost(b.cost)}</div>
+      </div>
+      <button class="btn-sm btn-acc" onclick="buildItem('${id}')" ${ok?'':'disabled'}>
+        ${hutFull ? 'Лимит территории' : 'Построить'}
+      </button>
+    </div>`;
+  });
+  html += `</div>`;
+  return html;
+}
+
+function renderCraft(){
+  const anvilOpen = hasBronze();
+  const subtabs = [
+    {id:'hand', name:'Руки', open:true},
+    {id:'furnace', name:'Печь', open:(S.b.kiln||0)>0},
+    {id:'anvil', name:'Наковальня', open:anvilOpen}
+  ];
+  if(!subtabs.find(x=>x.id===S.craftTab && x.open)) S.craftTab = 'hand';
+
+  let html = `<div class="subtabs">` + subtabs.map(st =>
+    `<button class="subtab ${S.craftTab===st.id?'active':''}" ${st.open?'':'disabled'} onclick="S.craftTab='${st.id}';render()">
+      ${st.open ? st.name : '🔒 '+st.name}
+    </button>`
+  ).join('') + `</div><div class="card">`;
+
+  const items = Object.entries(CRAFT).filter(([,c]) => c.tab === S.craftTab);
+  items.forEach(([id, c]) => {
+    const needOk = !c.need || (S.b[c.need] > 0);
+    const unlockOk = !c.unlock || c.unlock();
+    const done = c.once && S.has[c.once];
+    const maxN = maxCraftable(c.cost);
+    const customN = Math.max(1, Number(S.batchN[id]) || 5);
+    const canCustom = !c.once && needOk && unlockOk && maxN >= customN;
+
+    let batchHtml = '';
+    if(c.out){
+      batchHtml = `<div class="batch">
+        <button class="btn-sm" onclick="craftItem('${id}',${maxN})" ${(!needOk||!unlockOk||maxN<=0)?'disabled':''}>Изготовить все (${maxN})</button>
+        <input type="number" min="1" value="${customN}" onchange="S.batchN['${id}']=Math.max(1,Number(this.value)||1);render()">
+        <button class="btn-sm" onclick="craftItem('${id}',${customN})" ${canCustom?'':'disabled'}>Изготовить (${customN})</button>
+      </div>`;
+    }
+
+    html += `<div class="row">
+      <div style="flex:1;min-width:220px">
+        <div class="title">${c.name} ${done?'<span class="ok">✓</span>':''}</div>
+        <div class="mut">${c.desc} · ${fmtCost(c.cost)}</div>
+        ${batchHtml}
+      </div>
+      <button class="btn-sm btn-acc" onclick="craftItem('${id}',1)" ${(done||!needOk||!unlockOk||maxN<=0)?'disabled':''}>
+        ${done ? 'Готово' : 'Создать'}
+      </button>
+    </div>`;
+  });
+
+  html += `</div>`;
+  return html;
+}
+
+function renderArea(){
+  const base = 0.65;
+  const bellBonus = (S.b.bell || 0) > 0 ? 0.15 : 0;
+  const decay = Math.pow(0.75, Math.max(0, (S.territories || 1) - 1));
+  const chance = Math.min(95, Math.round((base * decay + bellBonus) * 100));
+
+  return `<div class="subtabs">
+    <button class="subtab active">Территория</button>
+  </div>
+  <div class="card">
+    <div class="row" style="border:none;margin:0;padding:0">
+      <div>
+        <div class="title">Территории: ${S.territories}</div>
+        <div class="mut">Лимит шалашей: ${S.b.hut||0} / ${hutCap()} · Шанс разведки: ~${chance}% · Цена: еда 25, дерево 20</div>
+      </div>
+      <button class="btn-sm btn-acc" onclick="scoutTerritory()" ${canPay({food:25,wood:20})?'':'disabled'}>Разведать</button>
+    </div>
+  </div>`;
+}
+
+function renderSpace(){
+  let html = `<div class="subtabs">
+    <button class="subtab ${S.spaceTab==='solar'?'active':''}" onclick="S.spaceTab='solar';render()">Солнечная система</button>
+  </div>`;
+
+  if(S.spaceTab === 'solar'){
+    html += `<div class="subtabs">
+      <button class="subtab ${S.solarTab==='sun'?'active':''}" onclick="S.solarTab='sun';render()">Солнце</button>
+      <button class="subtab ${S.solarTab==='planets'?'active':''}" onclick="S.solarTab='planets';render()">Планеты</button>
+    </div>`;
+
+    if(S.solarTab === 'sun'){
+      const req = {
+        silicon:999999,wafer:999999,glass:999999,titanium:999999,alloy:999999,supercond:999999,
+        gravcoil:999999,neutr:999999,darkmat:999999,photocell:999999,shield:999999,core:999999
+      };
+      html += `<div class="card">
+        <div class="title">Сфера Дайсона</div>
+        <div class="mut" style="margin:6px 0">Статус: ${S.has.dyson ? '<span class="ok">Построена (+1 ⚡/тик и мега-выработка)</span>' : 'Не построена'}</div>
+        <div class="mut" style="margin-bottom:8px">Требует по 999 999 ед. каждого мегаструктурного ресурса из инвентаря.</div>
+        <button class="btn-sm btn-acc" onclick="buildDyson()" ${S.has.dyson||!canPay(req)?'disabled':''}>
+          ${S.has.dyson ? 'Сфера активна' : 'Построить Сферу Дайсона'}
+        </button>
+      </div>`;
+    }else{
+      html += `<div class="planets">` + PLANETS.map(p =>
+        `<div class="planet"><div class="title">${p.name}</div><div class="mut" style="margin-top:4px">${p.info}</div></div>`
+      ).join('') + `</div>`;
+    }
+  }
+  return html;
+}
+
+function renderLog(){
+  document.getElementById('log').innerHTML = (S.log || []).map(x =>
+    `<div><span class="t">${x.t}</span>${x.m}</div>`
+  ).join('');
+}
+
+function render(){
+  renderTop();
+  renderTabs();
+  const v = document.getElementById('view');
+  if(S.tab === 'work') v.innerHTML = renderWork();
+  else if(S.tab === 'build') v.innerHTML = renderBuild();
+  else if(S.tab === 'craft') v.innerHTML = renderCraft();
+  else if(S.tab === 'area') v.innerHTML = renderArea();
+  else v.innerHTML = renderSpace();
+  renderLog();
+}
+
+render();
+setInterval(tick, 1000);
+</script>
+</body>
+</html>
